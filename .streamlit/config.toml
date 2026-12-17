@@ -1,0 +1,10 @@
+[theme]
+base = "dark"
+primaryColor = "#6d8dff"
+backgroundColor = "#070b1c"
+secondaryBackgroundColor = "#0d1430"
+textColor = "#e8ecff"
+baseFontSize = 16
+
+[client]
+toolbarMode = "minimal"
