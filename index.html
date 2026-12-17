@@ -559,6 +559,38 @@
     .reply-detail { font-size: 12px; color: var(--muted); }
     .turn-a .reply-empathy { margin-top: 8px; font-size: 15px; }
     .turn-a .reply-steps { font-size: 14px; }
+    /* ===== 말풍선: 상자 아바타 + 생각 중 + 화난 손님 ===== */
+    .bot-row { display: flex; gap: 8px; align-items: flex-start; }
+    .bot-ava { flex: none; width: 32px; height: 32px; border-radius: 9px; position: relative;
+      background: radial-gradient(130% 100% at 30% 15%, #D98345, #C66B27 60%, #B65F20); }
+    .bot-ava::before { content: ""; position: absolute; inset: 22% 14% 18%; border-radius: 7px; background: #3B1C08; }
+    .bot-ava::after { content: ""; position: absolute; left: 10px; top: 12px; width: 4px; height: 9px; border-radius: 9px;
+      background: #FFF3DF; box-shadow: 8px 0 0 #FFF3DF; }
+    .bot-stack { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+    .bot-stack > * { animation: bubble-in .28s var(--ease-out) both; }
+    .bot-stack .turn-a { max-width: 100%; }
+    .turn-q { animation: bubble-in .28s var(--ease-out) both; }
+    @keyframes bubble-in { from { opacity: 0; transform: translateY(6px); } }
+    .typing { display: flex; gap: 5px; padding: 13px 15px; border-radius: 4px 14px 14px 14px;
+      background: var(--surface); border: 1px solid var(--line); }
+    .typing i { width: 6px; height: 6px; border-radius: 50%; background: #9A9A94; animation: typing-dot 1s infinite; }
+    .typing i:nth-child(2) { animation-delay: .15s; }
+    .typing i:nth-child(3) { animation-delay: .3s; }
+    @keyframes typing-dot { 30% { transform: translateY(-4px); background: #55554F; } }
+    .bot-say { padding: 9px 13px; border-radius: 4px 14px 14px 14px; background: var(--surface);
+      border: 1px solid var(--line); font-size: 14.5px; }
+    .bot-say button { display: block; margin-top: 8px; padding: 8px 13px; border: 0; border-radius: 999px;
+      background: var(--craft-dark); color: #fff; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+    .box-card.call { animation: box-call .9s ease-in-out 4; }
+    @keyframes box-call {
+      15% { translate: 0 -16px; rotate: -9deg; }
+      35% { translate: 0 0; rotate: 8deg; }
+      55% { translate: 0 -9px; rotate: -5deg; }
+      75% { translate: 0 0; rotate: 3deg; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .bot-stack > *, .turn-q, .typing i, .box-card.call { animation: none; }
+    }
     .form-notice { min-height: 0; font-size: 13px; color: #A33A12; }
     .form-notice:empty { display: none; }
 
@@ -1811,7 +1843,42 @@
       list.prepend(li);
     }
 
-    function appendTurn(entry, no) {
+    // 화난 말투 ("전화나"의 '화나'는 제외)
+    const ANGRY = /(^|[^전])화나|화가|화남|장난하|장난치|짜증|열받|열 받|빡치|빡쳐|최악|어이없|어이 없|미치겠|미쳤|씨발|시발|ㅅㅂ|개같|답답|너무하|ㅡㅡ|!{3,}/;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const scrollChat = () => { replyBox.scrollTop = replyBox.scrollHeight; };
+
+    function callBox() {
+      replyBox.hidden = true;
+      const idle = cards.filter((o) => o.state === "idle");
+      if (!idle.length) { startRespawn(); return; }
+      const withEyes = idle.filter((o) => cards.indexOf(o) % 2 === 0);
+      const c = (withEyes.length ? withEyes : idle).reduce((a, o) => (o.y < a.y ? o : a));
+      cards.forEach((o) => o.el.classList.remove("call"));
+      void c.el.offsetWidth;
+      c.el.classList.add("call");
+      clearTimeout(c.callTimer);
+      c.callTimer = setTimeout(() => c.el.classList.remove("call"), 3700);
+    }
+
+    async function appendTurn(entry, no) {
+      const row = node("div", "bot-row");
+      const stack = node("div", "bot-stack");
+      row.append(node("div", "bot-ava"), stack);
+      chatList.append(node("div", "turn-q", entry.question), row);
+      const angry = ANGRY.test(entry.question);
+      const say = async (el, wait) => {
+        const dots = node("div", "typing");
+        dots.setAttribute("aria-label", "답변 작성 중");
+        dots.append(node("i"), node("i"), node("i"));
+        stack.append(dots);
+        scrollChat();
+        await sleep(wait);
+        dots.replaceWith(el);
+        scrollChat();
+      };
+
+      if (angry) await say(node("div", "bot-say", "많이 화나셨죠. 정말 죄송해요. 바로 봐 드릴게요."), 700);
       const a = node("div", "turn-a");
       const head = node("div", "reply-head");
       head.append(node("span", "reply-type", entry.category));
@@ -1820,7 +1887,15 @@
       const steps = node("ol", "reply-steps");
       entry.rule.steps.forEach((s) => steps.append(node("li", "", s)));
       a.append(head, node("p", "reply-empathy", entry.rule.empathy), steps);
-      chatList.append(node("div", "turn-q", entry.question), a);
+      await say(a, angry ? 1100 : 900);
+      if (angry) {
+        const offer = node("div", "bot-say", "처리되는 동안, 상자 하나 던지고 올래요?");
+        const go = node("button", "", "📦 던지러 가기");
+        go.type = "button";
+        go.addEventListener("click", callBox);
+        offer.append(go);
+        await say(offer, 900);
+      }
     }
 
     let noticeTimer = 0;
